@@ -1,8 +1,40 @@
-// Classe de test pour le service TripService et le processus de rollup dans OpportunityRollupService
+/**
+ * Classe de test : TripServiceTest
+ * Rôle            : Vérifier de bout en bout la logique métier liée aux voyages
+ *                   (Trip__c) et le recalcul du champ Amount sur Opportunity.
+ *
+ * Ce que couvrent ces tests :
+ *   - CRUD en masse via TripService (create/read/update/delete) avec allOrNone=false.
+ *   - Règle de validation sur les dates (End > Start) via le trigger/handler.
+ *   - Calcul de revenu (Σ Price__c * Participants__c) et mise à jour d’Opportunity
+ *     via le traitement asynchrone Queueable (OpportunityRollupService).
+ *
+ * Bonnes pratiques démontrées :
+ *   - Données de test isolées via TripTestDataFactory.
+ *   - Usage de Test.startTest()/Test.stopTest() pour forcer l’exécution asynchrone.
+ *   - Assertions ciblées sur chaque étape (insertion, lecture, update, delete, rollup).
+ *
+ * Classes visées (couverture) :
+ *   - TripService, TripTrigger/Handler (validations), OpportunityRollupService.
+ */
 @IsTest
 private class TripServiceTest {
 
-    // Test principal : tester les opérations CRUD (Create, Read, Update, Delete) sur l’objet Trip__c
+    /**
+     *
+     * Test : createReadUpdateDeleteTrips
+     * Objectif :
+     *   - Valider le flux CRUD complet sur Trip__c via TripService :
+     *     création → lecture filtrée par compte → mise à jour partielle → suppression.
+     * Étapes vérifiées :
+     *   1) Create : insertion de deux Trip__c (résultats SaveResult success=true).
+     *   2) Read   : récupération par compte (taille attendue = 2, tri ASC par Start_Date__c).
+     *   3) Update : modification du Price__c sur un enregistrement (success=true).
+     *   4) Delete : suppression de l’autre enregistrement (DeleteResult success=true).
+     * Intérêt :
+     *   - Prouve l’utilisation d’opérations DML en liste avec allOrNone=false.
+     * 
+     */
     @IsTest
     static void createReadUpdateDeleteTrips() {
         // Création de données de test : un compte et une opportunité associée
@@ -32,7 +64,23 @@ private class TripServiceTest {
         System.assertEquals(true, del[0].isSuccess()); // Vérifie que le delete fonctionne
     }
 
-    //  Test de validation de la logique métier et du calcul du revenu
+    /**
+     * 
+     * Test : validationDatesAndRevenue
+     * Objectif :
+     *   - Contrôler la règle de validation des dates (End > Start) : insertion
+     *     invalide doit lever une DmlException avec un message explicite.
+     *   - Vérifier le recalcul du montant (Amount) d’une Opportunity via le
+     *     Queueable OpportunityRollupService (100*2 + 50*3 = 350).
+     * Étapes vérifiées :
+     *   1) Insertion d’un Trip__c invalide → exception attendue (message).
+     *   2) Insertion de deux Trips valides.
+     *   3) Test.startTest()/stopTest() + enqueueJob → exécution asynchrone forcée.
+     *   4) Lecture de l’Opportunity → Amount = 350 (attendu).
+     * Intérêt :
+     *   - Prouve la chaîne Trigger/Service → Queueable → DML sur Opportunity.
+     * 
+     */
     @IsTest
     static void validationDatesAndRevenue() {
         // Données de test : un compte et une opportunité
